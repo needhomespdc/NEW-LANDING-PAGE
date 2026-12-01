@@ -98,6 +98,12 @@ export default function PropertyDetail({ property: p }) {
   const purchaseTotal = Number(p.minInvestment || 0) + feeTotal
   const managerPhone = phoneDigits(p.projectManagerContact)
   const detailRows = modelRows(p, model, windowOpen)
+  const developmentMilestones = model === 'co-development' && p.milestones?.length > 0 ? (
+    <Panel title="Development Milestones">
+      <p className="mt-1 text-sm text-muted">Your contribution is released per milestone as construction progresses.</p>
+      <div className="mt-4 space-y-4">{p.milestones.map(milestone => <article key={milestone.id || milestone.title} className="border-l-2 border-primary/25 pl-4"><div className="flex justify-between gap-3"><h3 className="font-semibold">{milestone.title}</h3><span className="rounded-lg bg-primary-50 px-2 py-1 text-xs text-primary">{String(milestone.status || '').replace(/_/g, ' ')}</span></div><p className="mt-1 text-sm text-muted">{formatDate(milestone.targetDate)}</p><p className="mt-2 text-sm text-muted">{milestone.description}</p></article>)}</div>
+    </Panel>
+  ) : null
 
   const changeImage = direction => setActiveIndex(index => (index + direction + gallery.length) % gallery.length)
 
@@ -130,7 +136,8 @@ export default function PropertyDetail({ property: p }) {
           <div><h1 className="text-2xl font-semibold sm:text-3xl md:text-4xl">{p.name}</h1><a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-2 text-muted transition hover:text-primary"><MapPin size={20} />{p.loc}<ExternalLink size={14} /></a></div>
         </div>
 
-        <section className="-mx-4 mt-6 bg-white md:mx-0 md:mt-7 md:rounded-2xl md:p-5">
+        <div className="mt-6 grid items-start gap-5 md:mt-7 lg:grid-cols-[minmax(0,1.55fr)_minmax(320px,.65fr)]">
+        <section className="-mx-4 bg-white md:mx-0 md:rounded-2xl md:p-5">
           <div className="relative aspect-[4/3] overflow-hidden bg-[#E8EDF2] sm:aspect-[16/9] md:rounded-2xl lg:aspect-[16/7]">
             <Image src={active.src} alt={active.alt} fill priority sizes="(max-width: 1024px) 100vw, 1300px" className="object-cover" />
             {gallery.length > 1 && <>
@@ -147,13 +154,19 @@ export default function PropertyDetail({ property: p }) {
           </div>
         </section>
 
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[1.05fr_.95fr]">
+        {(developmentMilestones || detailRows.length > 0) && (
+          <aside className="lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+            {developmentMilestones || <Panel title={config.section}><Rows rows={detailRows} /></Panel>}
+          </aside>
+        )}
+
+        <div className="mt-5 grid items-start gap-5 lg:col-start-1 lg:row-start-2 xl:grid-cols-[1.05fr_.95fr]">
           <div className="space-y-5">
             <Panel title="Property Highlights">
               <ul className="mt-4 grid sm:grid-cols-2">{highlights.map(({ label, iconKey }) => { const Icon = highlightIcons[iconKey] || Sparkles; return <li key={label} className="flex items-center gap-3 border-b border-[#DCE3EA] py-3 text-muted"><Icon size={23} className="shrink-0 text-primary" /><span>{label}</span></li> })}</ul>
             </Panel>
 
-            {detailRows.length > 0 && <Panel title={config.section}><Rows rows={detailRows} /></Panel>}
+            {developmentMilestones && detailRows.length > 0 && <Panel title={config.section}><Rows rows={detailRows} /></Panel>}
 
             {(model !== 'fractional' || feeItems.length > 0) && <Panel title="Cost Breakdown">
               <Rows rows={[
@@ -176,16 +189,14 @@ export default function PropertyDetail({ property: p }) {
               </div>
             </Panel>
 
-            {model === 'co-development' && p.milestones?.length > 0 && <Panel title="Development Milestones">
-              <p className="mt-1 text-sm text-muted">Your contribution is released per milestone as construction progresses.</p>
-              <div className="mt-4 space-y-4">{p.milestones.map(milestone => <article key={milestone.id || milestone.title} className="border-l-2 border-primary/25 pl-4"><div className="flex justify-between gap-3"><h3 className="font-semibold">{milestone.title}</h3><span className="rounded-lg bg-primary-50 px-2 py-1 text-xs text-primary">{String(milestone.status || '').replace(/_/g, ' ')}</span></div><p className="mt-1 text-sm text-muted">{formatDate(milestone.targetDate)}</p><p className="mt-2 text-sm text-muted">{milestone.description}</p></article>)}</div>
-            </Panel>}
+
 
             {(p.projectManagerName || p.projectManagerContact) && <div>
               <h2 className="mb-3 text-xl font-semibold">Have questions about this investment?</h2>
               <section className="rounded-2xl bg-white p-5"><p className="font-semibold text-muted">Project Manager</p><div className="mt-3 flex items-center gap-3">{p.projectManagerImageUrl ? <img src={p.projectManagerImageUrl} alt="" className="size-14 rounded-full object-cover" /> : <span className="grid size-14 place-items-center rounded-full bg-primary-50 text-primary"><Building2 /></span>}<div className="min-w-0 flex-1"><b className="block">{p.projectManagerName || 'NeedHomes Adviser'}</b><span className="text-muted">{p.projectManagerContact}</span></div>{managerPhone && <><a href={`https://wa.me/${managerPhone}`} target="_blank" rel="noopener noreferrer" aria-label="Message project manager on WhatsApp" className="text-green-600"><FaWhatsapp size={24} /></a><a href={`tel:+${managerPhone}`} aria-label="Call project manager" className="text-primary"><Phone size={23} /></a></>}</div></section>
             </div>}
           </div>
+        </div>
         </div>
       </div>
 
