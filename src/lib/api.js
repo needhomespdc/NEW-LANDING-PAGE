@@ -37,6 +37,7 @@ export function mapProperty(r) {
   const rawType = String(r.investmentModelType ?? '').toLowerCase().replace(/_/g, '-')
   const type = tidyName(r.investmentModelTypeLabel) || TYPES[rawType] || tidyName(rawType.replace(/-/g, ' ')) || 'Other'
   return {
+    id: r.id ?? null,
     slug: r.slug ?? String(r.id),
     name: tidyName(r.title),
     type,
@@ -80,6 +81,8 @@ export function mapProperty(r) {
     projectManagerName: tidyName(r.projectManagerName),
     projectManagerContact: r.projectManagerContact ?? null,
     projectManagerImageUrl: r.projectManagerImageUrl ?? null,
+    shareUrl: r.shareUrl ?? null,
+    partnerShareUrl: r.partnerShareUrl ?? null,
   }
 }
 
@@ -139,4 +142,15 @@ export async function getProperty(slug) {
     }
   }
   return (await getProperties()).find(p => p.slug === slug) ?? null
+}
+
+export async function getPropertyShareUrl(id) {
+  if (!BASE || !id) return null
+  const url = new URL(BASE)
+  url.search = ''
+  url.pathname = `${url.pathname.replace(/\/$/, '')}/${encodeURIComponent(id)}/share-link`
+  const res = await fetch(url, { cache: 'no-store', headers })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const body = await res.json()
+  return body.shareUrl ?? body.data?.shareUrl ?? null
 }
