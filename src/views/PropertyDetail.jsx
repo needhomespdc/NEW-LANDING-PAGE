@@ -124,16 +124,34 @@ export default function PropertyDetail({ property: p }) {
   const shareProperty = async () => {
     setShareState('loading')
     try {
-      let shareUrl = p.shareUrl
-      if (!shareUrl && p.id) {
-        const response = await fetch(`/api/properties/${encodeURIComponent(p.id)}/share-link`, { cache: 'no-store' })
-        const body = await response.json()
-        if (!response.ok) throw new Error(body.error || 'Share link unavailable.')
-        shareUrl = body.shareUrl
+      let shareUrl = p.partnerShareUrl || p.shareUrl
+      if (p.id) {
+        try {
+          const response = await fetch(`/api/properties/${encodeURIComponent(p.id)}/share-link`, { cache: 'no-store' })
+          const body = await response.json()
+          if (response.ok) shareUrl = body.partnerShareUrl || p.partnerShareUrl || body.shareUrl || p.shareUrl
+          else if (!shareUrl) throw new Error(body.error || 'Share link unavailable.')
+        } catch (error) {
+          if (!shareUrl) throw error
+        }
       }
       if (!shareUrl) throw new Error('Share link unavailable.')
-      if (navigator.share) await navigator.share({ title: p.name, text: description, url: shareUrl })
-      else { await navigator.clipboard.writeText(shareUrl); setShareState('copied'); setTimeout(() => setShareState('idle'), 1800); return }
+      if (navigator.share) {
+        const shareData = { title: p.name, text: description, url: shareUrl }
+        try {
+          const imageUrl = active?.src || imgSrc(p)
+          const imageResponse = await fetch(imageUrl)
+          if (imageResponse.ok) {
+            const blob = await imageResponse.blob()
+            const extension = blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg'
+            const imageFile = new File([blob], `${p.slug || 'property'}.${extension}`, { type: blob.type || 'image/jpeg' })
+            if (navigator.canShare?.({ files: [imageFile] })) shareData.files = [imageFile]
+          }
+        } catch {
+          // The API share URL still provides the social-preview image where file sharing is unavailable.
+        }
+        await navigator.share(shareData)
+      } else { await navigator.clipboard.writeText(shareUrl); setShareState('copied'); setTimeout(() => setShareState('idle'), 1800); return }
       setShareState('idle')
     } catch (error) {
       if (error?.name === 'AbortError') setShareState('idle')
