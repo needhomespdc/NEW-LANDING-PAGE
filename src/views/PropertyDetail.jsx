@@ -6,7 +6,7 @@ import Image from 'next/image'
 import { Link } from '@/lib/router'
 import {
   ArrowLeft, Building2, Car, ChevronLeft, ChevronRight, Copy, Download,
-  ExternalLink, FileText, Hammer, MapPin, Phone, Play,
+  ExternalLink, FileText, Hammer, Heart, MapPin, Phone, Play, Share2, Check,
   ShieldCheck, Sparkles, Star, TrendingUp, Wrench, X,
 } from 'lucide-react'
 import Navbar from '../components/Navbar.jsx'
@@ -39,14 +39,14 @@ const fact = (property, pattern) => property.keyFacts?.find(item => pattern.test
 const phoneDigits = value => String(value || '').replace(/\D/g, '').replace(/^0/, '234')
 
 function Panel({ title, children, className = '' }) {
-  return <section className={`rounded-2xl bg-white p-5 md:p-6 ${className}`}><h2 className="text-xl font-semibold">{title}</h2>{children}</section>
+  return <section className={`min-w-0 overflow-hidden rounded-2xl bg-white p-5 md:p-6 ${className}`}><h2 className="text-xl font-semibold">{title}</h2>{children}</section>
 }
 
 function Rows({ rows }) {
   return <dl className="mt-4">{rows.filter(([, value]) => value != null && value !== '').map(([label, value, special]) => (
-    <div key={label} className="flex items-start justify-between gap-5 border-b border-[#DCE3EA] py-3.5 last:border-0">
-      <dt className="text-muted">{label}</dt>
-      <dd className={`text-right font-medium ${special || ''}`}>{value}</dd>
+    <div key={label} className="flex min-w-0 items-start justify-between gap-3 border-b border-[#DCE3EA] py-3.5 last:border-0">
+      <dt className="min-w-0 flex-1 text-muted">{label}</dt>
+      <dd className={`min-w-0 max-w-[58%] break-words text-right font-medium ${special || ''}`}>{value}</dd>
     </div>
   ))}</dl>
 }
@@ -88,6 +88,8 @@ export default function PropertyDetail({ property: p }) {
   ].filter((image, index, images) => image.src && images.findIndex(candidate => candidate.src === image.src) === index), [p])
   const [activeIndex, setActiveIndex] = useState(0)
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [favorite, setFavorite] = useState(false)
+  const [shareState, setShareState] = useState('idle')
   const active = gallery[activeIndex] || gallery[0]
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name}, ${p.loc}`)}`
   const description = p.description || `${p.name} is a verified ${config.label.toLowerCase()} opportunity in ${p.loc}, selected to support confident property ownership and long-term value.`
@@ -97,6 +99,7 @@ export default function PropertyDetail({ property: p }) {
   const feeTotal = Number(p.managementFees?.total || feeItems.reduce((sum, item) => sum + Number(item.amount || 0), 0))
   const purchaseTotal = Number(p.minInvestment || 0) + feeTotal
   const managerPhone = phoneDigits(p.projectManagerContact)
+  const favoriteKey = 'needhomes-favorite-' + (p.id || p.slug)
   const detailRows = modelRows(p, model, windowOpen)
   const developmentMilestones = model === 'co-development' && p.milestones?.length > 0 ? (
     <Panel title="Development Milestones">
@@ -105,7 +108,42 @@ export default function PropertyDetail({ property: p }) {
     </Panel>
   ) : null
 
+  const costBreakdown = (
+    <Panel title="Cost Breakdown">
+      <Rows rows={[[model === 'land-banking' ? 'Property cost' : model === 'co-development' || model === 'outright' ? 'Property cost (per unit)' : config.priceLabel, money(p.minInvestment)]]} />
+      {feeItems.length > 0 && <><h3 className="rounded-lg bg-[#DDE4ED] px-3 py-2 font-semibold">Management fee</h3><Rows rows={feeItems.map(item => [item.label, money(item.amount)])} /></>}
+      <div className="flex items-center justify-between rounded-lg bg-[#FFF1E9] px-3 py-2"><span className="font-medium">Total purchase price</span><strong className="text-xl text-primary">{money(purchaseTotal)}</strong></div>
+    </Panel>
+  )
   const changeImage = direction => setActiveIndex(index => (index + direction + gallery.length) % gallery.length)
+  const toggleFavorite = () => setFavorite(value => {
+    const next = !value
+    try { localStorage.setItem(favoriteKey, String(next)) } catch {}
+    return next
+  })
+  const shareProperty = async () => {
+    setShareState('loading')
+    try {
+      let shareUrl = p.shareUrl
+      if (!shareUrl && p.id) {
+        const response = await fetch(`/api/properties/${encodeURIComponent(p.id)}/share-link`, { cache: 'no-store' })
+        const body = await response.json()
+        if (!response.ok) throw new Error(body.error || 'Share link unavailable.')
+        shareUrl = body.shareUrl
+      }
+      if (!shareUrl) throw new Error('Share link unavailable.')
+      if (navigator.share) await navigator.share({ title: p.name, text: description, url: shareUrl })
+      else { await navigator.clipboard.writeText(shareUrl); setShareState('copied'); setTimeout(() => setShareState('idle'), 1800); return }
+      setShareState('idle')
+    } catch (error) {
+      if (error?.name === 'AbortError') setShareState('idle')
+      else { setShareState('error'); setTimeout(() => setShareState('idle'), 2200) }
+    }
+  }
+
+  useEffect(() => {
+    try { setFavorite(localStorage.getItem(favoriteKey) === 'true') } catch {}
+  }, [favoriteKey])
 
   useEffect(() => {
     if (!galleryOpen) return
@@ -124,20 +162,24 @@ export default function PropertyDetail({ property: p }) {
   }, [galleryOpen, gallery.length])
 
   return (
-    <div className="bg-[#F1F4F6]">
+    <div className="min-w-0 overflow-x-clip bg-[#F1F4F6]">
       <header className="bg-black px-4 pb-6 pt-4 md:px-[66px]">
         <Navbar />
         <div className="h-20 md:h-24" />
       </header>
 
       <div className="mx-auto max-w-[1480px] px-4 pb-8 pt-8 md:px-[66px] md:pt-12">
-        <div className="flex items-start gap-4">
+        <div className="flex min-w-0 flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
           <Link to="/property-hub" aria-label="Back to Property Hub" className="mt-1 grid size-10 shrink-0 place-items-center rounded-full transition hover:bg-white"><ArrowLeft size={22} /></Link>
-          <div><h1 className="text-2xl font-semibold sm:text-3xl md:text-4xl">{p.name}</h1><a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-2 text-muted transition hover:text-primary"><MapPin size={20} />{p.loc}<ExternalLink size={14} /></a></div>
+          <div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-semibold sm:text-3xl md:text-4xl">{p.name}</h1><a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex max-w-full items-start gap-2 break-words text-muted transition hover:text-primary"><MapPin size={20} />{p.loc}<ExternalLink size={14} /></a></div>
+          <div className="ml-[52px] flex shrink-0 gap-2 sm:ml-0">
+            <button type="button" onClick={shareProperty} disabled={shareState === 'loading'} aria-label={shareState === 'copied' ? 'Property link copied' : shareState === 'error' ? 'Share link unavailable' : 'Share property'} title={shareState === 'copied' ? 'Link copied' : shareState === 'error' ? 'Share link unavailable' : 'Share property'} className="grid size-10 place-items-center rounded-full border border-black/10 bg-white transition hover:border-primary hover:text-primary disabled:cursor-wait disabled:opacity-60">{shareState === 'copied' ? <Check size={19} /> : <Share2 size={19} />}</button>
+            <button type="button" onClick={toggleFavorite} aria-pressed={favorite} aria-label={favorite ? 'Remove property from favorites' : 'Add property to favorites'} title={favorite ? 'Remove from favorites' : 'Add to favorites'} className="grid size-10 place-items-center rounded-full border border-black/10 bg-white transition hover:border-primary hover:text-primary"><Heart size={19} className={favorite ? 'fill-primary text-primary' : ''} /></button>
+          </div>
         </div>
 
-        <div className="mt-6 grid items-start gap-5 md:mt-7 lg:grid-cols-[minmax(0,1.55fr)_minmax(320px,.65fr)]">
-        <section className="-mx-4 bg-white md:mx-0 md:rounded-2xl md:p-5">
+        <div className="mt-6 grid min-w-0 items-start gap-5 md:mt-7 lg:grid-cols-[minmax(0,1.55fr)_minmax(320px,.65fr)]">
+        <section className="min-w-0 bg-white md:mx-0 md:rounded-2xl md:p-5">
           <div className="relative aspect-[4/3] overflow-hidden bg-[#E8EDF2] sm:aspect-[16/9] md:rounded-2xl lg:aspect-[16/7]">
             <Image src={active.src} alt={active.alt} fill priority sizes="(max-width: 1024px) 100vw, 1300px" className="object-cover" />
             {gallery.length > 1 && <>
@@ -154,27 +196,19 @@ export default function PropertyDetail({ property: p }) {
           </div>
         </section>
 
-        {(developmentMilestones || detailRows.length > 0) && (
-          <aside className="lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
-            {developmentMilestones || <Panel title={config.section}><Rows rows={detailRows} /></Panel>}
-          </aside>
-        )}
+        <aside className="min-w-0 lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+          {costBreakdown}
+        </aside>
 
-        <div className="mt-5 grid items-start gap-5 lg:col-start-1 lg:row-start-2 xl:grid-cols-[1.05fr_.95fr]">
-          <div className="space-y-5">
+        <div className="mt-5 grid min-w-0 items-start gap-5 lg:col-start-1 lg:row-start-2 xl:grid-cols-[1.05fr_.95fr]">
+          <div className="min-w-0 space-y-5">
             <Panel title="Property Highlights">
               <ul className="mt-4 grid sm:grid-cols-2">{highlights.map(({ label, iconKey }) => { const Icon = highlightIcons[iconKey] || Sparkles; return <li key={label} className="flex items-center gap-3 border-b border-[#DCE3EA] py-3 text-muted"><Icon size={23} className="shrink-0 text-primary" /><span>{label}</span></li> })}</ul>
             </Panel>
 
-            {developmentMilestones && detailRows.length > 0 && <Panel title={config.section}><Rows rows={detailRows} /></Panel>}
+            {detailRows.length > 0 && <Panel title={config.section}><Rows rows={detailRows} /></Panel>}
 
-            {(model !== 'fractional' || feeItems.length > 0) && <Panel title="Cost Breakdown">
-              <Rows rows={[
-                [model === 'land-banking' ? 'Property cost' : model === 'co-development' || model === 'outright' ? 'Property cost (per unit)' : config.priceLabel, money(p.minInvestment)],
-              ]} />
-              {feeItems.length > 0 && <><h3 className="rounded-lg bg-[#DDE4ED] px-3 py-2 font-semibold">Management fee</h3><Rows rows={feeItems.map(item => [item.label, money(item.amount)])} /></>}
-              <div className="flex items-center justify-between rounded-lg bg-[#FFF1E9] px-3 py-2"><span className="font-medium">Total purchase price</span><strong className="text-xl text-primary">{money(purchaseTotal)}</strong></div>
-            </Panel>}
+
 
             {(p.documents?.length > 0 || p.buildingPermitNumber) && <Panel title="Property Title Documents">
               <div className="mt-4 space-y-2">{p.documents?.map(document => <a key={document.id || document.fileName} href={document.secureUrl || document.url} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between gap-3 border-b border-[#DCE3EA] py-3 transition hover:text-primary"><span className="flex min-w-0 items-center gap-3"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-primary-50 text-primary"><FileText size={24} /></span><span className="min-w-0"><b className="block truncate">{document.fileName || document.originalFilename || 'Property document'}</b><small className="text-muted">Property document</small></span></span><span className="flex items-center gap-2 text-primary">View <Download size={18} /></span></a>)}</div>
@@ -182,12 +216,14 @@ export default function PropertyDetail({ property: p }) {
             </Panel>}
           </div>
 
-          <div className="space-y-5">
+          <div className="min-w-0 space-y-5">
             <Panel title="Property Video">
               <div className="mt-4 flex aspect-video items-center justify-center overflow-hidden rounded-2xl border border-[#DCE3EA] bg-[#F8FAFC]">
                 {p.video?.secureUrl || p.video?.url ? <video controls preload="metadata" className="h-full w-full object-cover"><source src={p.video.secureUrl || p.video.url} /></video> : <span className="grid size-16 place-items-center rounded-full bg-black text-white"><Play fill="currentColor" /></span>}
               </div>
             </Panel>
+
+            {developmentMilestones}
 
 
 
@@ -200,8 +236,8 @@ export default function PropertyDetail({ property: p }) {
         </div>
       </div>
 
-      <div className="sticky bottom-0 z-30 border-t border-black/5 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_35px_rgba(0,0,0,.08)] backdrop-blur md:px-[66px] md:py-4">
-        <div className="mx-auto flex max-w-4xl items-center gap-4 md:gap-6"><div className="shrink-0"><p className="text-sm text-muted">{config.priceLabel}</p><strong className="text-xl">{money(model === 'land-banking' || model === 'outright' || model === 'save-to-own' ? purchaseTotal : p.minInvestment) || 'Contact us'}</strong></div>{soldOut ? <button type="button" disabled aria-disabled="true" className="flex-1 cursor-not-allowed rounded-2xl bg-red-100 px-6 py-4 font-semibold text-red-600 opacity-70">Sold Out</button> : <button type="button" onClick={() => openWaitlist(`property-${p.slug}`)} className="flex-1 rounded-2xl bg-primary px-6 py-4 font-semibold text-white">{config.cta}</button>}</div>
+      <div className="sticky bottom-0 min-w-0 z-30 border-t border-black/5 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_35px_rgba(0,0,0,.08)] backdrop-blur md:px-[66px] md:py-4">
+        <div className="mx-auto flex min-w-0 max-w-4xl items-center gap-3 sm:gap-4 md:gap-6"><div className="min-w-0 shrink"><p className="text-xs text-muted sm:text-sm">{config.priceLabel}</p><strong className="block break-words text-base sm:text-xl">{money(model === 'land-banking' || model === 'outright' || model === 'save-to-own' ? purchaseTotal : p.minInvestment) || 'Contact us'}</strong></div>{soldOut ? <button type="button" disabled aria-disabled="true" className="min-w-0 flex-1 cursor-not-allowed rounded-2xl bg-red-100 px-6 py-4 font-semibold text-red-600 opacity-70">Sold Out</button> : <button type="button" onClick={() => openWaitlist(`property-${p.slug}`)} className="min-w-0 flex-1 rounded-2xl bg-primary px-6 py-4 font-semibold text-white">{config.cta}</button>}</div>
       </div>
 
       {galleryOpen && <div role="dialog" aria-modal="true" aria-label={`${p.name} image gallery`} onMouseDown={event => { if (event.target === event.currentTarget) setGalleryOpen(false) }} className="fixed inset-0 z-[200] flex flex-col bg-black/95 p-4 md:p-8">
