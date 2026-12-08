@@ -144,7 +144,7 @@ export async function getProperty(slug) {
   return (await getProperties()).find(p => p.slug === slug) ?? null
 }
 
-export async function getPropertyShareUrl(id) {
+export async function getPropertyShareLinks(id) {
   if (!BASE || !id) return null
   const url = new URL(BASE)
   url.search = ''
@@ -152,5 +152,9 @@ export async function getPropertyShareUrl(id) {
   const res = await fetch(url, { cache: 'no-store', headers })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const body = await res.json()
-  return body.shareUrl ?? body.data?.shareUrl ?? null
+  const data = body.data ?? body
+  return {
+    shareUrl: data.shareUrl ?? null,
+    partnerShareUrl: data.partnerShareUrl ?? null,
+  }
 }
