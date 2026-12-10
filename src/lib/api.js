@@ -14,6 +14,16 @@ const TYPES = {
   outright: 'Outright',
 }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const SHARE_ORIGIN = 'https://needhomespdc.com'
+const propertyShareUrl = (slug, rawUrl, fallback = true) => {
+  if (!slug) return rawUrl ?? null
+  if (!rawUrl && !fallback) return null
+  let search = ''
+  if (rawUrl) {
+    try { search = new URL(rawUrl).search } catch {}
+  }
+  return `${SHARE_ORIGIN}/property-hub/${encodeURIComponent(slug)}${search}`
+}
 
 const naira = n => n == null ? '' : '₦' + (n >= 1e9 ? +(n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? +(n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? +(n / 1e3).toFixed(0) + 'k' : n)
 // The API sometimes returns ALL CAPS or lowercase text; show it in a consistent style.
@@ -36,9 +46,10 @@ export function mapProperty(r) {
   const unit = (leftStat?.label ?? '').match(/slot|plot|unit/i)?.[0]?.toLowerCase() ?? 'unit'
   const rawType = String(r.investmentModelType ?? '').toLowerCase().replace(/_/g, '-')
   const type = tidyName(r.investmentModelTypeLabel) || TYPES[rawType] || tidyName(rawType.replace(/-/g, ' ')) || 'Other'
+  const slug = r.slug ?? String(r.id)
   return {
     id: r.id ?? null,
-    slug: r.slug ?? String(r.id),
+    slug,
     name: tidyName(r.title),
     type,
     modelType: rawType,
@@ -81,8 +92,8 @@ export function mapProperty(r) {
     projectManagerName: tidyName(r.projectManagerName),
     projectManagerContact: r.projectManagerContact ?? null,
     projectManagerImageUrl: r.projectManagerImageUrl ?? null,
-    shareUrl: r.shareUrl ?? null,
-    partnerShareUrl: r.partnerShareUrl ?? null,
+    shareUrl: propertyShareUrl(slug, r.shareUrl),
+    partnerShareUrl: propertyShareUrl(slug, r.partnerShareUrl, false),
   }
 }
 
@@ -156,8 +167,8 @@ export async function getPropertyShareLinks(id) {
   return {
     propertyId: data.propertyId ?? id,
     slug: data.slug ?? null,
-    shareUrl: data.shareUrl ?? null,
-    partnerShareUrl: data.partnerShareUrl ?? null,
+    shareUrl: propertyShareUrl(data.slug, data.shareUrl),
+    partnerShareUrl: propertyShareUrl(data.slug, data.partnerShareUrl, false),
     referralCode: data.referralCode ?? null,
     trackingToken: data.trackingToken ?? null,
   }
