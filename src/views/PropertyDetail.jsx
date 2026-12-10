@@ -136,22 +136,8 @@ export default function PropertyDetail({ property: p }) {
         }
       }
       if (!shareUrl) throw new Error('Share link unavailable.')
-      if (navigator.share) {
-        const shareData = { title: p.name, text: description, url: shareUrl }
-        try {
-          const imageUrl = active?.src || imgSrc(p)
-          const imageResponse = await fetch(imageUrl)
-          if (imageResponse.ok) {
-            const blob = await imageResponse.blob()
-            const extension = blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg'
-            const imageFile = new File([blob], `${p.slug || 'property'}.${extension}`, { type: blob.type || 'image/jpeg' })
-            if (navigator.canShare?.({ files: [imageFile] })) shareData.files = [imageFile]
-          }
-        } catch {
-          // The API share URL still provides the social-preview image where file sharing is unavailable.
-        }
-        await navigator.share(shareData)
-      } else { await navigator.clipboard.writeText(shareUrl); setShareState('copied'); setTimeout(() => setShareState('idle'), 1800); return }
+      if (navigator.share) await navigator.share({ url: shareUrl })
+      else { await navigator.clipboard.writeText(shareUrl); setShareState('copied'); setTimeout(() => setShareState('idle'), 1800); return }
       setShareState('idle')
     } catch (error) {
       if (error?.name === 'AbortError') setShareState('idle')
