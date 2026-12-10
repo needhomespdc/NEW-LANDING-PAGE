@@ -154,7 +154,11 @@ export async function getPropertyShareLinks(id) {
   const body = await res.json()
   const data = body.data ?? body
   return {
+    propertyId: data.propertyId ?? id,
+    slug: data.slug ?? null,
     shareUrl: data.shareUrl ?? null,
     partnerShareUrl: data.partnerShareUrl ?? null,
+    referralCode: data.referralCode ?? null,
+    trackingToken: data.trackingToken ?? null,
   }
 }
