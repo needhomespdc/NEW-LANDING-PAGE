@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { FaWhatsapp } from 'react-icons/fa'
+import { FaEnvelope, FaFacebookF, FaLinkedinIn, FaWhatsapp } from 'react-icons/fa'
+import { FaXTwitter } from 'react-icons/fa6'
 import Image from 'next/image'
 import { Link } from '@/lib/router'
 import {
@@ -90,6 +91,8 @@ export default function PropertyDetail({ property: p }) {
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [favorite, setFavorite] = useState(false)
   const [shareState, setShareState] = useState('idle')
+  const [shareOpen, setShareOpen] = useState(false)
+  const [resolvedShareUrl, setResolvedShareUrl] = useState(p.partnerShareUrl || p.shareUrl || '')
   const active = gallery[activeIndex] || gallery[0]
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name}, ${p.loc}`)}`
   const description = p.description || `${p.name} is a verified ${config.label.toLowerCase()} opportunity in ${p.loc}, selected to support confident property ownership and long-term value.`
@@ -121,33 +124,45 @@ export default function PropertyDetail({ property: p }) {
     try { localStorage.setItem(favoriteKey, String(next)) } catch {}
     return next
   })
-  const shareProperty = async () => {
-    setShareState('loading')
+  const shareProperty = () => setShareOpen(true)
+  const copyShareLink = async () => {
+    if (!resolvedShareUrl) return
     try {
-      let shareUrl = p.partnerShareUrl || p.shareUrl
-      if (p.id) {
-        try {
-          const response = await fetch(`/api/properties/${encodeURIComponent(p.id)}/share-link`, { cache: 'no-store' })
-          const body = await response.json()
-          if (response.ok) shareUrl = body.partnerShareUrl || p.partnerShareUrl || body.shareUrl || p.shareUrl
-          else if (!shareUrl) throw new Error(body.error || 'Share link unavailable.')
-        } catch (error) {
-          if (!shareUrl) throw error
-        }
-      }
-      if (!shareUrl) throw new Error('Share link unavailable.')
-      if (navigator.share) await navigator.share({ url: shareUrl })
-      else { await navigator.clipboard.writeText(shareUrl); setShareState('copied'); setTimeout(() => setShareState('idle'), 1800); return }
-      setShareState('idle')
-    } catch (error) {
-      if (error?.name === 'AbortError') setShareState('idle')
-      else { setShareState('error'); setTimeout(() => setShareState('idle'), 2200) }
+      await navigator.clipboard.writeText(resolvedShareUrl)
+      setShareState('copied')
+      setTimeout(() => setShareState('idle'), 1800)
+    } catch {
+      setShareState('error')
+      setTimeout(() => setShareState('idle'), 1800)
     }
+  }
+  const openShareTarget = url => {
+    if (!resolvedShareUrl) return
+    window.open(url.replace('{url}', encodeURIComponent(resolvedShareUrl)), '_blank', 'noopener,noreferrer')
   }
 
   useEffect(() => {
     try { setFavorite(localStorage.getItem(favoriteKey) === 'true') } catch {}
   }, [favoriteKey])
+  useEffect(() => {
+    let activeRequest = true
+    setResolvedShareUrl(p.partnerShareUrl || p.shareUrl || '')
+    if (!p.id) return () => { activeRequest = false }
+    fetch(`/api/properties/${encodeURIComponent(p.id)}/share-link`, { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(body => {
+        if (activeRequest && body) setResolvedShareUrl(body.partnerShareUrl || p.partnerShareUrl || body.shareUrl || p.shareUrl || '')
+      })
+      .catch(() => {})
+    return () => { activeRequest = false }
+  }, [p.id, p.partnerShareUrl, p.shareUrl])
+
+  useEffect(() => {
+    if (!shareOpen) return
+    const onKeyDown = event => { if (event.key === 'Escape') setShareOpen(false) }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [shareOpen])
 
   useEffect(() => {
     if (!galleryOpen) return
@@ -177,7 +192,7 @@ export default function PropertyDetail({ property: p }) {
           <Link to="/property-hub" aria-label="Back to Property Hub" className="mt-1 grid size-10 shrink-0 place-items-center rounded-full transition hover:bg-white"><ArrowLeft size={22} /></Link>
           <div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-semibold sm:text-3xl md:text-4xl">{p.name}</h1><a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex max-w-full items-start gap-2 break-words text-muted transition hover:text-primary"><MapPin size={20} />{p.loc}<ExternalLink size={14} /></a></div>
           <div className="ml-[52px] flex shrink-0 gap-2 sm:ml-0">
-            <button type="button" onClick={shareProperty} disabled={shareState === 'loading'} aria-label={shareState === 'copied' ? 'Property link copied' : shareState === 'error' ? 'Share link unavailable' : 'Share property'} title={shareState === 'copied' ? 'Link copied' : shareState === 'error' ? 'Share link unavailable' : 'Share property'} className="grid size-10 place-items-center rounded-full border border-black/10 bg-white transition hover:border-primary hover:text-primary disabled:cursor-wait disabled:opacity-60">{shareState === 'copied' ? <Check size={19} /> : <Share2 size={19} />}</button>
+            <button type="button" onClick={shareProperty} aria-label="Share property" title="Share property" className="grid size-10 place-items-center rounded-full border border-black/10 bg-white transition hover:border-primary hover:text-primary"><Share2 size={19} /></button>
             <button type="button" onClick={toggleFavorite} aria-pressed={favorite} aria-label={favorite ? 'Remove property from favorites' : 'Add property to favorites'} title={favorite ? 'Remove from favorites' : 'Add to favorites'} className="grid size-10 place-items-center rounded-full border border-black/10 bg-white transition hover:border-primary hover:text-primary"><Heart size={19} className={favorite ? 'fill-primary text-primary' : ''} /></button>
           </div>
         </div>
@@ -244,6 +259,24 @@ export default function PropertyDetail({ property: p }) {
         <div className="mx-auto flex min-w-0 max-w-4xl items-center gap-3 sm:gap-4 md:gap-6"><div className="min-w-0 shrink"><p className="text-xs text-muted sm:text-sm">{config.priceLabel}</p><strong className="block break-words text-base sm:text-xl">{money(model === 'land-banking' || model === 'outright' || model === 'save-to-own' ? purchaseTotal : p.minInvestment) || 'Contact us'}</strong></div>{soldOut ? <button type="button" disabled aria-disabled="true" className="min-w-0 flex-1 cursor-not-allowed rounded-2xl bg-red-100 px-6 py-4 font-semibold text-red-600 opacity-70">Sold Out</button> : <button type="button" onClick={() => openWaitlist(`property-${p.slug}`)} className="min-w-0 flex-1 rounded-2xl bg-primary px-6 py-4 font-semibold text-white">{config.cta}</button>}</div>
       </div>
 
+      {shareOpen && <div role="dialog" aria-modal="true" aria-labelledby="share-property-title" onMouseDown={event => { if (event.target === event.currentTarget) setShareOpen(false) }} className="fixed inset-0 z-[250] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
+        <section className="w-full max-w-xl overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl">
+          <div className="flex items-center justify-between border-b border-black/10 px-5 py-5 sm:px-7">
+            <h2 id="share-property-title" className="text-xl font-semibold sm:text-2xl">Share Property</h2>
+            <button type="button" autoFocus onClick={() => setShareOpen(false)} aria-label="Close share options" className="grid size-10 place-items-center rounded-full text-muted transition hover:bg-black/5 hover:text-black"><X size={21} /></button>
+          </div>
+          <div className="grid grid-cols-3 gap-x-3 gap-y-6 px-5 py-7 sm:grid-cols-5 sm:px-7 sm:py-8">
+            <button type="button" onClick={() => openShareTarget('https://wa.me/?text={url}')} className="group flex flex-col items-center gap-2 text-sm font-medium"><span className="grid size-14 place-items-center rounded-full bg-[#25D366] text-white shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-lg sm:size-16"><FaWhatsapp size={27} /></span>WhatsApp</button>
+            <button type="button" onClick={() => openShareTarget('https://twitter.com/intent/tweet?url={url}')} className="group flex flex-col items-center gap-2 text-sm font-medium"><span className="grid size-14 place-items-center rounded-full bg-black text-white shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-lg sm:size-16"><FaXTwitter size={24} /></span>X</button>
+            <button type="button" onClick={() => openShareTarget('https://www.facebook.com/sharer/sharer.php?u={url}')} className="group flex flex-col items-center gap-2 text-sm font-medium"><span className="grid size-14 place-items-center rounded-full bg-[#1877F2] text-white shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-lg sm:size-16"><FaFacebookF size={25} /></span>Facebook</button>
+            <button type="button" onClick={() => openShareTarget('https://www.linkedin.com/sharing/share-offsite/?url={url}')} className="group flex flex-col items-center gap-2 text-sm font-medium"><span className="grid size-14 place-items-center rounded-full bg-[#0A66C2] text-white shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-lg sm:size-16"><FaLinkedinIn size={25} /></span>LinkedIn</button>
+            <a href={`mailto:?body=${encodeURIComponent(resolvedShareUrl)}`} className="group flex flex-col items-center gap-2 text-sm font-medium"><span className="grid size-14 place-items-center rounded-full bg-primary text-white shadow-sm transition group-hover:-translate-y-1 group-hover:shadow-lg sm:size-16"><FaEnvelope size={24} /></span>Email</a>
+          </div>
+          <div className="border-t border-black/10 px-5 py-5 sm:px-7">
+            <button type="button" onClick={copyShareLink} disabled={!resolvedShareUrl} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-primary/25 bg-primary-50 px-5 py-3.5 font-semibold text-primary transition hover:border-primary hover:bg-primary hover:text-white disabled:cursor-not-allowed disabled:opacity-50">{shareState === 'copied' ? <Check size={19} /> : <Copy size={19} />}{shareState === 'copied' ? 'Link Copied' : shareState === 'error' ? 'Could not copy link' : 'Copy Link'}</button>
+          </div>
+        </section>
+      </div>}
       {galleryOpen && <div role="dialog" aria-modal="true" aria-label={`${p.name} image gallery`} onMouseDown={event => { if (event.target === event.currentTarget) setGalleryOpen(false) }} className="fixed inset-0 z-[200] flex flex-col bg-black/95 p-4 md:p-8">
         <div className="flex items-center justify-between gap-4 text-white"><div><h2 className="text-xl font-semibold md:text-2xl">{p.name}</h2><p className="text-sm text-white/60">Image {activeIndex + 1} of {gallery.length}</p></div><button type="button" autoFocus onClick={() => setGalleryOpen(false)} aria-label="Close image gallery" className="grid size-12 place-items-center rounded-full bg-white/10 transition hover:bg-white/20"><X /></button></div>
         <div className="relative my-5 min-h-0 flex-1">
