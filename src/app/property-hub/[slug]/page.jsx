@@ -1,4 +1,5 @@
-import { permanentRedirect } from 'next/navigation'
+import { notFound } from 'next/navigation'
+import PropertyDetail from '@/views/PropertyDetail'
 import { getProperties, getProperty } from '@/lib/api'
 import { imgSrc } from '@/data/properties'
 import { SITE, socialImage } from '@/lib/seo'
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }) {
   return {
     title,
     description,
-    alternates: { canonical: `${SITE}/properties/${property.slug}` },
+    alternates: { canonical: url },
     robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large' } },
     openGraph: {
       title,
@@ -41,5 +42,33 @@ export async function generateMetadata({ params }) {
 }
 
 export default async function Page({ params }) {
-  permanentRedirect(`/properties/${(await params).slug}`)
+  const property = await getProperty((await params).slug)
+  if (!property) notFound()
+
+  const source = imgSrc(property)
+  const image = source.startsWith('http') ? source : SITE + source
+  const url = `${SITE}/property-hub/${property.slug}`
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: property.name,
+    description: property.description || `${property.type} property opportunity in ${property.loc}`,
+    image: [image],
+    url,
+    category: property.kind || property.type,
+    offers: {
+      '@type': 'Offer',
+      url,
+      priceCurrency: 'NGN',
+      ...(property.minInvestment != null && { price: property.minInvestment }),
+      availability: property.soldOut ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+    },
+  }
+
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replace(/</g, '\\u003c') }} />
+      <PropertyDetail property={property} />
+    </>
+  )
 }
