@@ -5,8 +5,8 @@ const BASE = process.env.GOOGLE_PLACES_BASE_URL || 'https://places.googleapis.co
 
 // Shown only when Google is not configured (local development).
 const sample = [
-  { name: 'Folorunsho Azeez', rating: 4, text: 'Every property and transaction is verified for your peace of mind.' },
-  { name: 'Felix Ikechukwu', rating: 5, text: 'Every property and transaction is verified for your peace of mind.' },
+  { name: 'Izu Mbonu', rating: 4, text: 'I have heard stories of real estate companies dealing crookedly with their clients. But not NEEDHOMES. I can testify of their high-level trust and integrity, which is why I\'m a proud homeowner in one of their projects. In addition, their structure and finishing are top notch in quality.' },
+  { name: 'Olamide Shonubi', rating: 5, text: 'A decent property developer with a solid reputation. I\'ve had dealings with them and the experience was worthwhile.' },
 ]
 
 export async function getReviews() {
